@@ -1,7 +1,8 @@
 from typing import Literal
 from pydantic import BaseModel, Field, EmailStr
 from datetime import datetime
-
+from typing import Annotated
+from pydantic import RootModel, Field
 # --------------------
 # Television
 # --------------------
@@ -106,6 +107,19 @@ class SendEmailAction(BaseModel):
     body: str
     attachment_paths: list[str] | None = None
 
+class GetLatestEmailsAction(BaseModel):
+    action: Literal["get_latest_emails"]
+    limit: int = Field(default=10, ge=1, le=50)
+
+class GetUnreadEmailsAction(BaseModel):
+    action: Literal["get_unread_emails"]
+    limit: int = Field(default=10, ge=1, le=50)
+
+
+class SearchEmailsAction(BaseModel):
+    action: Literal["search_emails"]
+    query: str
+    limit: int = Field(default=10, ge=1, le=50)
 
 # --------------------
 # Portfolio
@@ -142,8 +156,12 @@ class SetThermostatFanAction(BaseModel):
     action: Literal["set_thermostat_fan"]
     speed: Literal["auto", "low", "medium", "high"]
 
+class ClarificationAction(BaseModel):
+    action: Literal["clarification"]
+    question: str
 
-TaurusAction = (
+
+TaurusAction = Annotated[
     TurnOnTVAction
     | TurnOffTVAction
     | MuteTVAction
@@ -153,6 +171,7 @@ TaurusAction = (
     | MediaControlAction
     | PreheatOvenAction
     | StopOvenAction
+    | OvenLightAction
     | GetOvenStatusAction
     | GetCalendarEventsAction
     | CreateCalendarEventAction
@@ -160,4 +179,9 @@ TaurusAction = (
     | GetPortfolioValueAction
     | GetPositionAction
     | GetPortfolioAllocationAction
-)
+    | GetLatestEmailsAction
+    | GetUnreadEmailsAction
+    | SearchEmailsAction
+    | ClarificationAction,
+    Field(discriminator="action"),
+]

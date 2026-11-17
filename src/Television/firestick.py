@@ -1,27 +1,36 @@
 import subprocess
-
+import os
+from pathlib import Path
 
 class FireStick:
     def __init__(self, ip: str, adb_path: str):
         self.ip = ip
         self.adb_path = adb_path
+        if not Path(self.adb_path).exists():
+                raise FileNotFoundError(
+                    f"ADB executable not found: {self.adb_path}"
+                )
 
     FIRESTICK_APPS = {
-        "netflix": "com.netflix.ninja",
-        "prime": "com.amazon.firebat",
-        "prime video": "com.amazon.firebat",
-        "youtube": "com.amazon.firetv.youtube",
-        "disney": "com.disney.disneyplus",
-        "disney plus": "com.disney.disneyplus",
+         "netflix": {
+        "package": "com.netflix.ninja",
+        "activity": ".MainActivity",
+    },
     }
     def connect(self):
-        subprocess.run(
+        result = subprocess.run(
             [self.adb_path, "connect", f"{self.ip}:5555"],
-            check=True,
+            capture_output=True,
+            text=True,
         )
 
+        if "connected" not in result.stdout.lower():
+            raise RuntimeError(
+                "Could not connect to Fire Stick. It may be asleep or offline."
+            )
+
     def _run_shell(self, *args):
-        subprocess.run(
+        result = subprocess.run(
             [
                 self.adb_path,
                 "-s",
@@ -29,8 +38,22 @@ class FireStick:
                 "shell",
                 *args,
             ],
-            check=True,
+            capture_output=True,
+            text=True,
         )
+
+        print("STDOUT:", result.stdout)
+        print("STDERR:", result.stderr)
+        print("RETURN CODE:", result.returncode)
+
+        if result.returncode != 0:
+            raise RuntimeError(
+                f"ADB command failed.\n"
+                f"stdout: {result.stdout}\n"
+                f"stderr: {result.stderr}"
+            )
+
+        return result.stdout
 
     def home(self):
         self._run_shell("input", "keyevent", "KEYCODE_HOME")
@@ -38,8 +61,13 @@ class FireStick:
     def back(self):
         self._run_shell("input", "keyevent", "KEYCODE_BACK")
     
-    def start_app(self, package_name: str):
-        self._run_shell("monkey", "-p", package_name, "-c", "android.intent.category.LAUNCHER", "1")
+    def start_app(self, package_name: str, activity_name: str):
+        self._run_shell(
+            "am",
+            "start",
+            "-n",
+            f"{package_name}/{activity_name}",
+        )
 
     def start_app_by_name(self, app_name: str):
         app_name = app_name.lower().strip()
@@ -49,7 +77,10 @@ class FireStick:
         if package_name is None:
             raise ValueError(f"Unknown app: {app_name}")
 
-        self.start_app(package_name)
+        self.start_app(
+        package_name["package"],
+        package_name["activity"],
+    )
 
     def play_pause(self):
         self._run_shell(

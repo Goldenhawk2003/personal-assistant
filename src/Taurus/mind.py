@@ -2,12 +2,36 @@ from __future__ import annotations
 
 from typing import Optional
 import re
+from pydantic import TypeAdapter
+
+from Taurus import action
+from Taurus.action import ClarificationAction, TaurusAction
+from Taurus.llm_parser import LLMClient
+
 from Taurus.action import (
+    GetLatestEmailsAction,
+    GetUnreadEmailsAction,
+    SearchEmailsAction,
+    TaurusAction,
     TurnOnTVAction,
+    TurnOffTVAction,
+    MuteTVAction,
     OpenAppAction,
     ChangeTVVolumeAction,
+    FireStickNavigationAction,
+    MediaControlAction,
     PreheatOvenAction,
+    StopOvenAction,
+    GetOvenStatusAction,
+    OvenLightAction,
+    GetCalendarEventsAction,
+    CreateCalendarEventAction,
+    SendEmailAction,
+    GetPortfolioValueAction,
+    GetPositionAction,
+    GetPortfolioAllocationAction,
 )
+from Taurus.intent_parser import IntentParser
 
 class Taurus:
     
@@ -20,6 +44,7 @@ class Taurus:
         calendar,
         portfolio,
         mail_sender,
+        mail_reader,
     ):
         self.tv = tv
         self.firestick = firestick
@@ -29,6 +54,10 @@ class Taurus:
         self.portfolio = portfolio
         self.mail_sender = mail_sender
         self.pending_action = None
+        self.mail_reader = mail_reader
+        self.intent_parser = IntentParser()
+        self.llm_client = LLMClient()
+        self.action_adapter = TypeAdapter(TaurusAction)
 
 
 
@@ -43,6 +72,33 @@ class Taurus:
         self.tv.connect()
         self.tv.volume_up(amount)
 
+    def get_latest_emails(self, limit: int = 10):
+        self.mail_reader.connect()
+
+        try:
+            return self.mail_reader.get_latest_emails(limit)
+        finally:
+            self.mail_reader.disconnect()
+
+    def get_unread_emails(self, limit: int = 10):
+        self.mail_reader.connect()
+
+        try:
+            return self.mail_reader.get_unread_emails(limit)
+        finally:
+            self.mail_reader.disconnect()
+
+    def search_emails(self, query: str, limit: int = 10):
+        self.mail_reader.connect()
+
+        try:
+            return self.mail_reader.search_emails(
+                query=query,
+                limit=limit,
+            )
+        finally:
+            self.mail_reader.disconnect()
+
     def turn_volume_down(self, amount: int = 1):
         self.tv.connect()
         self.tv.volume_down(amount)
@@ -54,6 +110,38 @@ class Taurus:
     def open_app(self, app_name: str):
         self.firestick.connect()
         self.firestick.start_app_by_name(app_name)
+
+    def navigate_firestick(self, direction: str):
+        self.firestick.connect()
+
+        commands = {
+            "up": self.firestick.up,
+            "down": self.firestick.down,
+            "left": self.firestick.left,
+            "right": self.firestick.right,
+            "select": self.firestick.select,
+            "back": self.firestick.back,
+            "home": self.firestick.home,
+        }
+
+        commands[direction]()
+    def control_media(self, command: str):
+        self.firestick.connect()
+
+        commands = {
+            "play_pause": self.firestick.play_pause,
+            "next": self.firestick.next,
+            "previous": self.firestick.previous,
+        }
+
+        commands[command]()
+    async def get_oven_status(self):
+        await self.oven.connect()
+
+        try:
+            return await self.oven.get_status()
+        finally:
+            await self.oven.disconnect()
 
     async def preheat_oven(self, temperature_f: int):
         await self.oven.connect()
@@ -70,7 +158,13 @@ class Taurus:
             return await self.oven.stop()
         finally:
             await self.oven.disconnect()
+    async def set_oven_light(self, state: str):
+        await self.oven.connect()
 
+        try:
+            return await self.oven.set_light(state == "on")
+        finally:
+            await self.oven.disconnect()
     def send_email(
         self,
         recipient_email: str,
@@ -85,85 +179,142 @@ class Taurus:
             attachment_paths,
         )
 
-    def get_calendar_events(self):
-        return self.calendar.get_events()
-
+    def get_calendar_events(
+        self,
+        calendar_name: str | None = None,
+        days: int = 7,
+    ):
+        return self.calendar.get_events(
+            calendar_name=calendar_name,
+            days=days,
+        )
     def get_portfolio_value(self):
         return self.portfolio.get_portfolio_value()
 
     async def handle_command(self, command: str):
-        command = command.lower().strip()
+        data = self.llm_client.parse(command)
 
-        if command == "turn on the tv":
-            self.turn_on_tv()
-            return "Turning on the TV."
+        print("LLM returned:", data)
 
-        if command == "turn off the tv":
-            self.turn_off_tv()
-            return "Turning off the TV."
+        action = self.action_adapter.validate_python(data)
 
-        if command.startswith("open "):
-            app_name = command.removeprefix("open ").strip()
-            self.open_app(app_name)
-            return f"Opening {app_name}."
+        print("Validated action:", action)
+        print("Action type:", type(action))
 
-        if command.startswith("volume up"):
-            match = re.search(r"\d+", command)
-            amount = int(match.group()) if match else 1
+        return await self.execute(action)
+    
+    async def execute(self, action: TaurusAction):
 
-            self.turn_volume_up(amount)
-            return f"Turning volume up by {amount}."
+        # --------------------
+        # Television
+        # --------------------
 
-        if command.startswith("volume down"):
-            match = re.search(r"\d+", command)
-            amount = int(match.group()) if match else 1
-
-            self.turn_volume_down(amount)
-            return f"Turning volume down by {amount}."
-
-        if self.pending_action == "preheat_oven":
-            match = re.search(r"\d+", command)
-
-            if not match:
-                return "What temperature should I preheat the oven to?"
-
-            temperature = int(match.group())
-            self.pending_action = None
-
-            await self.preheat_oven(temperature)
-
-            return f"Preheating the oven to {temperature}°F."
-
-        if "preheat oven" in command:
-            match = re.search(r"\d+", command)
-
-            if not match:
-                self.pending_action = "preheat_oven"
-                return "What temperature should I preheat the oven to?"
-
-            temperature = int(match.group())
-
-            await self.preheat_oven(temperature)
-
-            return f"Preheating the oven to {temperature}°F."
-
-    async def execute(self, action):
         if isinstance(action, TurnOnTVAction):
-            self.turn_on_tv()
+            return self.turn_on_tv()
 
-        elif isinstance(action, OpenAppAction):
-            self.open_app(action.app_name)
+        if isinstance(action, TurnOffTVAction):
+            return self.turn_off_tv()
 
-        elif isinstance(action, ChangeTVVolumeAction):
-            if action.direction == "up":
-                self.turn_volume_up(action.amount)
-            else:
-                self.turn_volume_down(action.amount)
-
-        elif isinstance(action, PreheatOvenAction):
-            await self.preheat_oven(action.temperature_f)
-
-        else:
-            raise ValueError(
-                f"Unsupported action type: {type(action).__name__}"
+        if isinstance(action, MuteTVAction):
+            return self.mute_tv()
+        
+        if isinstance(action, GetLatestEmailsAction):
+            return self.get_latest_emails(
+                limit=action.limit
             )
+        if isinstance(action, GetUnreadEmailsAction):
+            return self.get_unread_emails(
+                limit=action.limit
+            )
+        if isinstance(action, SearchEmailsAction):
+            return self.search_emails(
+                query=action.query,
+                limit=action.limit
+            )
+        
+        if isinstance(action, ChangeTVVolumeAction):
+            if action.direction == "up":
+                return self.turn_volume_up(action.amount)
+
+            return self.turn_volume_down(action.amount)
+
+        if isinstance(action, ClarificationAction):
+            return action.question
+        # --------------------
+        # Fire Stick
+        # --------------------
+
+        if isinstance(action, OpenAppAction):
+            return self.open_app(action.app_name)
+
+        if isinstance(action, FireStickNavigationAction):
+            return self.navigate_firestick(action.direction)
+
+        if isinstance(action, MediaControlAction):
+            return self.control_media(action.command)
+
+        # --------------------
+        # Oven
+        # --------------------
+
+        if isinstance(action, PreheatOvenAction):
+            return await self.preheat_oven(action.temperature_f)
+
+        if isinstance(action, StopOvenAction):
+            return await self.stop_oven()
+
+        if isinstance(action, GetOvenStatusAction):
+            return await self.get_oven_status()
+
+        if isinstance(action, OvenLightAction):
+            return await self.set_oven_light(action.state)
+
+        # --------------------
+        # Calendar
+        # --------------------
+
+        if isinstance(action, GetCalendarEventsAction):
+            return self.get_calendar_events(
+                calendar_name=action.calendar_name,
+                days=action.days,
+            )
+
+        if isinstance(action, CreateCalendarEventAction):
+            return self.create_calendar_event(
+                calendar_name=action.calendar_name,
+                title=action.title,
+                start=action.start,
+                end=action.end,
+                description=action.description,
+            )
+
+        # --------------------
+        # Email
+        # --------------------
+
+        if isinstance(action, SendEmailAction):
+            return self.send_email(
+                recipient_email=str(action.recipient_email),
+                subject=action.subject,
+                body=action.body,
+                attachment_paths=action.attachment_paths,
+            )
+
+        # --------------------
+        # Portfolio
+        # --------------------
+
+        if isinstance(action, GetPortfolioValueAction):
+            return self.get_portfolio_value()
+
+        if isinstance(action, GetPositionAction):
+            return self.get_position(action.ticker)
+
+        if isinstance(action, GetPortfolioAllocationAction):
+            return self.get_portfolio_allocation()
+
+        raise ValueError(
+            f"Unsupported Taurus action: {type(action).__name__}"
+        )
+
+            

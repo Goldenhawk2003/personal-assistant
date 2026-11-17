@@ -33,8 +33,7 @@ class SamsungTV:
             url,
             sslopt={"cert_reqs": ssl.CERT_NONE},
         )
-        print("Token:", self.token)
-        print("URL:", url)
+
 
         while True:
             response = json.loads(self.ws.recv())

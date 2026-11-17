@@ -9,6 +9,7 @@ from Television.firestick import FireStick
 from kitchen.oven import KitchenAidOven
 from apple_calendar.update_calendar import AppleCalendar
 from Finances.read_portfolio import PortfolioReader
+from mail_sender.read_mail import MailReader
 from mail_sender.send_mail import MailSender
 
 
@@ -43,6 +44,12 @@ def build_taurus():
         sender_email=os.environ["JARVIS_GMAIL_ADDRESS"],
         sender_password=os.environ["JARVIS_GMAIL_APP_PASSWORD"],
     )
+    mail_reader = MailReader(
+    email_address=os.environ["JARVIS_GMAIL_ADDRESS"],
+    app_password=os.environ[
+        "JARVIS_GMAIL_APP_PASSWORD"
+    ],
+)
 
     return Taurus(
         tv=tv,
@@ -52,4 +59,5 @@ def build_taurus():
         calendar=calendar,
         portfolio=portfolio,
         mail_sender=mail_sender,
+        mail_reader=mail_reader
     )
