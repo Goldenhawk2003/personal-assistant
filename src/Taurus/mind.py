@@ -2,11 +2,22 @@ from __future__ import annotations
 
 from typing import Optional
 import re
+from click import command
 from pydantic import TypeAdapter
 
 from Taurus import action
 from Taurus.action import ClarificationAction, TaurusAction
 from Taurus.llm_parser import LLMClient
+from Taurus.action_guard import ActionGuard, GuardDecision
+from Taurus.conversation import ConversationState
+from Taurus.confirmation import ConfirmationManager
+from Taurus.guarded_conversation import GuardedConversation
+
+from Taurus.action import (
+    ClarificationAction,
+    UnsupportedAction,
+    NoAction,
+)
 
 from Taurus.action import (
     GetLatestEmailsAction,
@@ -58,6 +69,9 @@ class Taurus:
         self.intent_parser = IntentParser()
         self.llm_client = LLMClient()
         self.action_adapter = TypeAdapter(TaurusAction)
+        self.action_guard = ActionGuard()
+        self.conversation = ConversationState()
+        self.confirmation = ConfirmationManager()
 
 
 
@@ -191,17 +205,27 @@ class Taurus:
     def get_portfolio_value(self):
         return self.portfolio.get_portfolio_value()
 
-    async def handle_command(self, command: str):
-        data = self.llm_client.parse(command)
+    def authorize_action(self, action: TaurusAction):
+        decision = self.action_guard.evaluate(action)
 
-        print("LLM returned:", data)
+        if decision.decision == GuardDecision.CONFIRM:
+            message = self.confirmation.describe(action)
+            self.conversation.set_pending_action(action)
 
-        action = self.action_adapter.validate_python(data)
+            return message
 
-        print("Validated action:", action)
-        print("Action type:", type(action))
+        if decision.decision == GuardDecision.REJECT:
+            return decision.reason
 
-        return await self.execute(action)
+        return None
+
+    async def handle_command(self, command: str) -> str:
+        if getattr(self, "_command_session", None) is None:
+            self._command_session = GuardedConversation.from_taurus(
+                self, GuardDecision
+            )
+
+        return await self._command_session.handle_command(command)
     
     async def execute(self, action: TaurusAction):
 

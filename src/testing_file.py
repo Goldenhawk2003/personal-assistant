@@ -18,7 +18,6 @@ from whirlpool.oven import Cavity, CookMode
 from whirlpool.types import Brand, Region
 from dotenv import load_dotenv
 
-
 load_dotenv()
 
 logging.basicConfig(
@@ -130,38 +129,306 @@ logger = logging.getLogger(__name__)
 #     except ValueError as e:
 #         logger.error(e)
 
-import asyncio
+# import time
 
-from Taurus.action import ChangeTVVolumeAction, GetLatestEmailsAction, GetUnreadEmailsAction, OpenAppAction, PreheatOvenAction, TurnOffTVAction, SearchEmailsAction, SendEmailAction
-from Taurus.helper import build_taurus
-from Taurus.llm_parser import  LLMClient 
-from Taurus.action import TaurusAction
+# from Taurus.llm_parser import LLMClient
+# from pydantic import TypeAdapter
+# from Taurus.action import TaurusAction
+# from Taurus.llm_parser import LLMClient
+# from Taurus.action import TaurusAction
+# from Taurus.action_guard import ActionGuard, GuardDecision
+# from Taurus.conversation import ConversationState
+# from Taurus.confirmation import ConfirmationManager
+# from pydantic import TypeAdapter
+# import asyncio
+# from Taurus.helper import build_taurus
+# schema = TypeAdapter(TaurusAction).json_schema()
 
-from pydantic import TypeAdapter
+# print(schema["discriminator"]["mapping"].keys())
 
-async def main():
-    taurus = build_taurus()
-    TEST_COMMANDS = [
-        ("make the TV louder by 7", "change_tv_volume"),
-        ("open Netflix", "open_app"),
-        ("show me my unread emails", "get_unread_emails"),
-        ("find emails from LinkedIn", "search_emails"),
-        ("what is my portfolio worth", "get_portfolio_value"),
-        ("preheat the oven to 425", "preheat_oven"),
-        ("preheat the oven", "clarification"),
+# async def main():
+#     taurus = build_taurus()
+
+#     while True:
+#         command = input("\nYou: ")
+
+#         if command.strip().lower() == "exit":
+#             break
+
+#         try:
+#             response = await taurus.handle_command(command)
+
+#             print(f"Taurus: {response}")
+
+#         except Exception as e:
+#             print(f"Error: {e}")
+
+
+
+
+# if __name__ == "__main__":
+#     asyncio.run(main())
+
+
+# from Taurus.llm_parser import LLMClient
+# from Taurus.conversation import ConversationState
+
+
+# def main():
+#     client = LLMClient()
+#     state = ConversationState()
+
+#     intent = client.parse_intent("Preheat the oven")
+
+#     print("Original intent:", intent)
+
+#     action = client.resolver.resolve(intent)
+
+#     print("Resolved action:", action)
+
+#     if action.action == "clarification":
+#         state.set_pending_intent(intent)
+
+#     print("Pending intent:", state.pending_intent)
+#     print("Pending action:", state.pending_action)
+
+
+# if __name__ == "__main__":
+#     main()
+
+
+# from Taurus.llm_parser import LLMClient
+
+
+# def main():
+#     client = LLMClient()
+
+#     intent = client.parse_intent("Preheat the oven")
+
+#     print("Original intent:", intent)
+
+#     tests = [
+#         "425",
+#         "Make it 350 degrees",
+#         "Actually, forget it",
+#         "Show me my unread emails instead",
+#         "What happens if I set it to 400?",
+#     ]
+
+#     for text in tests:
+#         result = client.parse_intent(
+#             text=text,
+#             pending_intent=intent,
+#         )
+
+#         print(f"\nYou: {text}")
+#         print("Intent:", result)
+#         print("Resolved:", client.resolver.resolve(result))
+
+
+# if __name__ == "__main__":
+#     main()
+
+# from pprint import pprint
+
+# from Finances.read_portfolio import PortfolioReader
+
+
+# def main():
+#     reader = PortfolioReader()
+
+#     print("\nPORTFOLIO VALUE")
+#     pprint(reader.get_portfolio_value())
+
+#     print("\nNVIDIA POSITION")
+#     pprint(reader.get_position("NVDA"))
+
+#     print("\nPORTFOLIO ALLOCATION")
+#     pprint(reader.get_portfolio_allocation())
+
+
+# if __name__ == "__main__":
+#     main()
+
+# from Finances.read_portfolio import PortfolioReader
+
+
+# def main():
+#     reader = PortfolioReader()
+
+#     reader.read_portfolio(save=True)
+#     reader.read_portfolio(save=True)
+#     reader.read_portfolio(save=True)
+
+
+# if __name__ == "__main__":
+#     main()
+
+
+# from Finances.read_portfolio import PortfolioReader
+
+
+# def main():
+#     reader = PortfolioReader()
+
+#     reader.import_historical_portfolios(
+#         save=True,
+#     )
+
+
+# if __name__ == "__main__":
+#     main()
+
+# from pprint import pprint
+# from Finances.read_portfolio import PortfolioReader
+
+
+# def main():
+#     reader = PortfolioReader()
+
+#     print("\nPORTFOLIO VALUE")
+#     pprint(reader.get_portfolio_value())
+
+#     print("\nNVIDIA POSITION")
+#     pprint(reader.get_position("NVDA"))
+
+#     print("\nNONEXISTENT POSITION")
+#     pprint(reader.get_position("INVALID_TICKER"))
+
+#     print("\nPORTFOLIO ALLOCATION")
+#     pprint(reader.get_portfolio_allocation())
+
+#     print("\nAVAILABLE HISTORICAL DATES")
+#     pprint(reader.get_available_dates())
+
+
+# if __name__ == "__main__":
+#     main()
+
+# from Finances.read_portfolio import PortfolioReader
+
+
+# def main():
+
+#     reader = PortfolioReader()
+
+#     positions = reader._get_enriched_positions()
+
+#     print(
+#         positions[
+#             [
+#                 "Ticker",
+#                 "Currency",
+#                 "Shares",
+#                 "FXRate",
+#                 "BookValueCAD",
+#                 "MarketValueCAD",
+#                 "UnrealizedPnL",
+#                 "ReturnPct",
+#                 "WeightPct",
+#             ]
+#         ].round(4).to_string(index=False)
+#     )
+
+#     print(
+#         "\nTotal Portfolio Value CAD:",
+#         round(positions["MarketValueCAD"].sum(), 2),
+#     )
+
+#     print(
+#         "Total Weight:",
+#         round(positions["WeightPct"].sum(), 2),
+#     )
+
+
+# if __name__ == "__main__":
+#     main()
+
+
+# from pprint import pprint
+
+# from Finances.read_portfolio import PortfolioReader
+
+
+# def main():
+#     reader = PortfolioReader()
+
+#     print("\nPORTFOLIO SUMMARY")
+#     pprint(reader.get_portfolio_value())
+
+#     print("\nNVIDIA")
+#     pprint(reader.get_position("NVDA"))
+
+#     print("\nPORTFOLIO ALLOCATION")
+#     pprint(reader.get_portfolio_allocation())
+
+#     print("\nBEST PERFORMERS")
+#     pprint(reader.get_top_performers())
+
+#     print("\nWORST PERFORMERS")
+#     pprint(
+#         reader.get_top_performers(
+#             direction="worst",
+#         )
+#     )
+
+#     print("\nBIGGEST DOLLAR GAINS")
+#     pprint(
+#         reader.get_top_performers(
+#             direction="best",
+#             metric="absolute",
+#         )
+#     )
+
+#     print("\nCURRENCY EXPOSURE")
+#     pprint(reader.get_currency_exposure())
+
+
+# if __name__ == "__main__":
+#     main()
+
+import time
+
+from Taurus.llm_parser import LLMClient
+
+
+def main():
+    client = LLMClient()
+
+    commands = [
+        "How much is my portfolio worth?",
+        "How much cash do I have?",
+        "What's my unrealized return?",
+        "What's my best performing investment?",
+        "Show me my five worst performers",
+        "Where have I made the most money?",
+        "Where have I lost the most money?",
+        "How much NVIDIA do I own?",
+        "How much have I lost on NVIDIA?",
+        "What percentage of my portfolio is in USD?",
+        "Show me my portfolio allocation",
+        "Which investment has the highest return?",
+        "How much am I up or down overall?",
+        "Sell all my NVIDIA shares",
+        "Buy 10 shares of Apple",
     ]
-    for command, expected_action in TEST_COMMANDS:
-        print(f"\nCommand: {command}")
-        print(f"Expected: {expected_action}")
+
+    for command in commands:
+        start = time.perf_counter()
+
+        print(f"\\nCommand: {command}".replace("\\n", "\n"))
 
         try:
-            result = await taurus.handle_command(command)
-            print(f"Result: {result}")
-        except Exception as exc:
-            print(f"ERROR: {exc}")
+            intent = client.parse_intent(command)
+            print(intent.model_dump(exclude_none=True))
 
-  
+        except Exception as error:
+            print(f"Error: {error}")
+
+        print(
+            f"Latency: {time.perf_counter() - start:.2f}s"
+        )
+
 
 if __name__ == "__main__":
-    asyncio.run(main())
-
+    main()

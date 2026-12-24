@@ -1,6 +1,6 @@
 from typing import Literal
 from pydantic import BaseModel, Field, EmailStr
-from datetime import datetime
+from datetime import date, datetime
 from typing import Annotated
 from pydantic import RootModel, Field
 # --------------------
@@ -49,12 +49,7 @@ class FireStickNavigationAction(BaseModel):
 
 class MediaControlAction(BaseModel):
     action: Literal["media_control"]
-    command: Literal[
-        "play_pause",
-        "next",
-        "previous",
-    ]
-
+    command: Literal["play_pause", "pause", "next", "previous"]
 
 # --------------------
 # Oven
@@ -85,6 +80,7 @@ class GetCalendarEventsAction(BaseModel):
     action: Literal["get_calendar_events"]
     calendar_name: str | None = None
     days: int = Field(default=7, ge=1, le=365)
+    start_date: date | None = None
 
 
 class CreateCalendarEventAction(BaseModel):
@@ -137,7 +133,28 @@ class GetPositionAction(BaseModel):
 class GetPortfolioAllocationAction(BaseModel):
     action: Literal["get_portfolio_allocation"]
 
+class GetPortfolioReturnsAction(BaseModel):
+    action: Literal["get_portfolio_returns"]
 
+
+class GetTopPerformersAction(BaseModel):
+    action: Literal["get_top_performers"]
+
+    direction: Literal["best", "worst"] = "best"
+
+    metric: Literal[
+        "percentage",
+        "absolute",
+    ] = "percentage"
+
+    limit: int = Field(default=3, ge=1, le=20)
+
+
+class GetCurrencyExposureAction(BaseModel):
+    action: Literal["get_currency_exposure"]
+
+class GetCashBalanceAction(BaseModel):
+    action: Literal["get_cash_balance"]
 # --------------------
 # Thermostat - later
 # --------------------
@@ -160,6 +177,13 @@ class ClarificationAction(BaseModel):
     action: Literal["clarification"]
     question: str
 
+class UnsupportedAction(BaseModel):
+    action: Literal["unsupported"]
+    reason: str
+
+class NoAction(BaseModel):
+    action: Literal["no_action"]
+    reason: str
 
 TaurusAction = Annotated[
     TurnOnTVAction
@@ -182,6 +206,22 @@ TaurusAction = Annotated[
     | GetLatestEmailsAction
     | GetUnreadEmailsAction
     | SearchEmailsAction
-    | ClarificationAction,
+    | ClarificationAction
+    | UnsupportedAction
+    | GetPortfolioReturnsAction
+    | GetTopPerformersAction
+    | GetCurrencyExposureAction
+    | GetCashBalanceAction
+    | NoAction,
     Field(discriminator="action"),
 ]
+
+PORTFOLIO_READS = frozenset({
+    "get_portfolio_value",
+    "get_position",
+    "get_portfolio_allocation",
+    "get_portfolio_returns",
+    "get_top_performers",
+    "get_currency_exposure",
+    "get_cash_balance",
+})
