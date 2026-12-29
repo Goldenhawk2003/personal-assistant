@@ -42,9 +42,6 @@ class FireStick:
             text=True,
         )
 
-        print("STDOUT:", result.stdout)
-        print("STDERR:", result.stderr)
-        print("RETURN CODE:", result.returncode)
 
         if result.returncode != 0:
             raise RuntimeError(
@@ -87,4 +84,10 @@ class FireStick:
             "input",
             "keyevent",
             "KEYCODE_MEDIA_PLAY_PAUSE",
+        )
+    def pause(self):
+        self._run_shell(
+            "input",
+            "keyevent",
+            "KEYCODE_MEDIA_PAUSE",
         )

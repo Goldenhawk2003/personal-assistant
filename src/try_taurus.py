@@ -7,15 +7,26 @@ from Taurus.portfolio_preview import build_read_session
 async def main():
     taurus = build_taurus()
 
-    session = build_read_session(taurus)
+    session = build_read_session(
+    taurus,
+    email=True,
+    calendar=True,
+    portfolio=True,
+    tv=True,
+    firestick=True,
+)
+    print("""
+    TAURUS ONLINE
 
-    print("\nTAURUS ONLINE")
-    print("Email: Live reads")
-    print("Calendar: Live reads")
-    print("Portfolio: Live reads")
-    print("Devices: Dry run")
-    print("Write operations: Dry run")
-
+    Email: Live reads
+    Calendar: Live reads
+    Portfolio: Live reads
+    Television: Live
+    Fire Stick: Live
+    Oven: Dry run
+    Email sending: Dry run
+    Calendar creation: Dry run
+    """)
     while True:
         try:
             command = await asyncio.to_thread(
@@ -35,4 +46,7 @@ async def main():
 
 
 if __name__ == "__main__":
-    asyncio.run(main())
+    try:
+        asyncio.run(main())
+    except KeyboardInterrupt:
+        print("\nTaurus offline.")

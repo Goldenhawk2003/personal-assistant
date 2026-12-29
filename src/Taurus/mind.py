@@ -76,7 +76,8 @@ class Taurus:
 
 
     def turn_on_tv(self):
-        self.tv.power_on()
+        self.firestick.connect()
+        self.firestick.home()
 
     def turn_off_tv(self):
         self.tv.connect()

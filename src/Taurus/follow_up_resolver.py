@@ -197,13 +197,28 @@ class FollowUpResolver:
     def _fresh(self, text: str, words: str) -> Turn:
         self._event_date = None
         today = self.today()
-        intent = self.client.parse_intent(text)
+
+        memory = getattr(self, "memory", None)
+
+        history = (
+            memory.get_context()
+            if memory is not None
+            else []
+        )
+
+        if history:
+            intent = self.client.parse_intent(
+                text,
+                history=history,
+            )
+        else:
+            intent = self.client.parse_intent(text)
         name = intent.action
         if name in {"no_action", "unsupported"}:
-            message = "No action taken." if name == "no_action" else "Unsupported request."
-            return Turn(name, message)
+                message = "No action taken." if name == "no_action" else "Unsupported request."
+                return Turn(name, message)
         if name in {"preheat_oven", "stop_oven", "oven_light"}:
-            return Turn("no_action", "I couldn't verify an oven command. No action taken.")
+                return Turn("no_action", "I couldn't verify an oven command. No action taken.")
 
         if name == "get_calendar_events" and _READ_DATE.search(words):
             # Resolve named days against the local clock. A duration alone

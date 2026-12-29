@@ -13,7 +13,7 @@ from mail_sender.read_mail import MailReader
 from mail_sender.send_mail import MailSender
 
 
-load_dotenv()
+load_dotenv(override=True)
 
 
 def build_taurus():

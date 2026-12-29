@@ -5,12 +5,51 @@ def number(value, suffix=""):
     return f"{value:,.2f}{suffix}"
 
 
-def portfolio_reply(reader, action) -> str:
+def portfolio_reply(reader, action, *,memory=None,) -> str:
     name = action.action
 
     if name == "get_position":
         data = reader.get_position(action.ticker)
+        if memory is not None:
+            memory.facts["ticker"] = data["ticker"]
 
+            field = memory.facts.get("field")
+
+            if field and len(data["holdings"]) == 1:
+                holding = data["holdings"][0]
+
+                label = (
+                    f"As of {data['report_date']} · "
+                    f"{data['ticker']}"
+                )
+
+                if (
+                    field == "weight"
+                    and holding.get("WeightPct") is not None
+                ):
+                    return (
+                        f"{label} weighs "
+                        f"{holding['WeightPct']:.2f}% "
+                        "of your portfolio."
+                    )
+
+                if (
+                    field == "pnl"
+                    and holding.get("UnrealizedPnL") is not None
+                ):
+                    pct = holding.get("ReturnPct")
+
+                    suffix = (
+                        ""
+                        if pct is None
+                        else f" ({pct:+.2f}%)"
+                    )
+
+                    return (
+                        f"{label} unrealized P&L is "
+                        f"{holding['UnrealizedPnL']:+,.2f} CAD"
+                        f"{suffix}."
+                    )
         if not data["found"]:
             return (
                 f"I couldn't find {action.ticker} "
@@ -37,6 +76,11 @@ def portfolio_reply(reader, action) -> str:
             direction=action.direction,
             metric=action.metric,
         )
+        if memory is not None:
+            memory.facts["tickers"] = [
+                position["Ticker"]
+                for position in data["performers"][:10]
+            ]
 
         lines = [
             (

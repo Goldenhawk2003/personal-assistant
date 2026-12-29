@@ -8,7 +8,8 @@ from threading import Lock
 from requests.exceptions import RequestException
 
 from Taurus.follow_up_resolver import FollowUpResolver, Turn
-
+from Taurus.conversation_memory import ConversationMemory
+from Taurus.references import resolve_reference
 
 def _review_text(action, prompt: str) -> str:
     """Keep the manager's question, adding any missing details for a write."""
@@ -43,11 +44,15 @@ class GuardedConversation(FollowUpResolver):
         self._decisions = decisions
         self._reviewed = None
         self._lock = Lock()
-        self._read_handlers = {}
+        self._handlers = {}
         self._matches = []
         self._pending_args = ()
         self.request = ""
         self.words = ""
+        self.memory = ConversationMemory(
+            timeout=120,
+            max_turns=5,
+        )
 
     @classmethod
     def from_taurus(cls, taurus, decisions):
@@ -72,12 +77,38 @@ class GuardedConversation(FollowUpResolver):
         return turn.message
 
     def handle(self, text: str) -> Turn:
-        # Keep the lock in the worker so a cancelled await cannot interleave
-        # its still-running HTTP request with another state transition.
         with self._lock:
+            self.command_text = " ".join(
+                text.casefold().split()
+            )
+
             try:
-                return super().handle(text)
+                self.memory.begin()
+
+                if self.command_text.rstrip(".!?") == (
+                    "forget our conversation"
+                ):
+                    self.memory.clear()
+                    self.state.clear()
+                    self._event_date = None
+
+                    return Turn(
+                        "no_action",
+                        "Conversation history and pending requests cleared.",
+                    )
+
+                turn = super().handle(text)
+
+                self.memory.active = turn.kind in {
+                    "read",
+                    "device",
+                }
+
+                return turn
+
             finally:
+                self.command_text = ""
+
                 if self.state.pending_action is None:
                     self._reviewed = None
                     self._pending_args = ()
@@ -111,9 +142,9 @@ class GuardedConversation(FollowUpResolver):
                 name,
             )
 
-        handler, prepare = self._read_handlers.get(
+        handler, prepare, kind = self._handlers.get(
             name,
-            (None, None),
+            (None, None, None),
         )
 
         args = self._pending_args if confirmed else ()
@@ -189,9 +220,16 @@ class GuardedConversation(FollowUpResolver):
         # Registered live reads.
         if handler is not None:
             try:
+                message = handler(candidate, *args)
+
+                self.memory.record(
+                    candidate,
+                    kind,
+                )
+
                 return Turn(
-                    "read",
-                    handler(candidate, *args),
+                    kind,
+                    message,
                     name,
                 )
 
@@ -219,34 +257,57 @@ class GuardedConversation(FollowUpResolver):
             f"DRY RUN: Would execute {summary}",
             name,
         )
-    def register_read(
-    self,
-    names,
-    handler,
-    *,
-    match=None,
-    prepare=None,
-):
+    def register_read(self, names, handler, **kwargs):
+        self.register_handler(
+            names,
+            handler,
+            **kwargs,
+        )
+
+    def register_handler(
+        self,
+        names,
+        handler,
+        *,
+        match=None,
+        prepare=None,
+        kind="read",
+    ):
         names = frozenset(names)
 
-        overlap = names.intersection(self._read_handlers)
+        overlap = names.intersection(self._handlers)
 
         if overlap:
             raise ValueError(
                 f"Already registered: {sorted(overlap)}"
             )
 
-        self._read_handlers.update(
-            dict.fromkeys(names, (handler, prepare))
+        self._handlers.update(
+            dict.fromkeys(names, (handler, prepare, kind))
         )
 
         if match:
             self._matches.append(match)
+            
     def _fresh(self, text, words):
         self.request = text
         self.words = words
 
         try:
+            follow = resolve_reference(
+                self.memory,
+                words,
+            )
+
+            if isinstance(follow, Turn):
+                return follow
+
+            if follow is not None:
+                return self._review_action(
+                    follow,
+                    confirmed=False,
+                )
+
             for match in self._matches:
                 action = match(text, words)
 

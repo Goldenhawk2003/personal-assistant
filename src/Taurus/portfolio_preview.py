@@ -6,7 +6,7 @@ from Taurus.calendar_preview import CalendarReads
 from Taurus.guarded_conversation import GuardedConversation
 from Taurus.unread_preview import InboxReads
 from Taurus.portfolio_responses import portfolio_reply
-
+from Taurus.device_handlers import register_devices
 
 def build_read_session(
     taurus,
@@ -14,6 +14,8 @@ def build_read_session(
     email: bool = True,
     calendar: bool = True,
     portfolio: bool = True,
+    tv: bool = False,
+    firestick: bool = False,
 ):
     session = GuardedConversation.from_taurus(
         taurus,
@@ -35,7 +37,15 @@ def build_read_session(
             partial(
                 portfolio_reply,
                 taurus.portfolio,
+                memory=session.memory,
             ),
         )
+
+    register_devices(
+        session,
+        taurus,
+        tv=tv,
+        firestick=firestick,
+    )
 
     return session

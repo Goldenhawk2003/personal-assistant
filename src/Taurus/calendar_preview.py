@@ -150,6 +150,27 @@ class CalendarReads:
         )
 
     def match(self, text, words):
+        if (
+            self.session.memory.last.get("action")
+            == "get_calendar_events"
+        ):
+            follow = re.fullmatch(
+                r"(?:and|what about|how about) (.+?)[?.!]?",
+                words,
+            )
+
+            if follow and follow[1] == "next weekend":
+                self.session.words = "show my calendar next weekend"
+
+                return GetCalendarEventsAction(
+                    action="get_calendar_events",
+                    days=2,
+                )
+
+            if follow and _day(follow[1], self.today()):
+                words = f"show my calendar {follow[1]}"
+                self.session.words = words
+
         match = _DIRECT.fullmatch(words)
 
         if match:
@@ -161,6 +182,8 @@ class CalendarReads:
                     start_date=day,
                     days=1,
                 )
+
+        return None
 
     def read(self, action):
         return read_events(
@@ -250,6 +273,13 @@ class CalendarReads:
 
         if day is not None:
             days = 1
+
+        elif phrase == "next weekend":
+            today = self.today()
+
+            day = today + timedelta(days=(5 - today.weekday()) % 7 or 7)
+
+            days = 2
 
         elif span:
             days = int(span[1])

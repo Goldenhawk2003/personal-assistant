@@ -387,47 +387,97 @@ logger = logging.getLogger(__name__)
 # if __name__ == "__main__":
 #     main()
 
-import time
+# import time
 
-from Taurus.llm_parser import LLMClient
+# from Taurus.llm_parser import LLMClient
+
+
+# def main():
+#     client = LLMClient()
+
+#     commands = [
+#         "How much is my portfolio worth?",
+#         "How much cash do I have?",
+#         "What's my unrealized return?",
+#         "What's my best performing investment?",
+#         "Show me my five worst performers",
+#         "Where have I made the most money?",
+#         "Where have I lost the most money?",
+#         "How much NVIDIA do I own?",
+#         "How much have I lost on NVIDIA?",
+#         "What percentage of my portfolio is in USD?",
+#         "Show me my portfolio allocation",
+#         "Which investment has the highest return?",
+#         "How much am I up or down overall?",
+#         "Sell all my NVIDIA shares",
+#         "Buy 10 shares of Apple",
+#     ]
+
+#     for command in commands:
+#         start = time.perf_counter()
+
+#         print(f"\\nCommand: {command}".replace("\\n", "\n"))
+
+#         try:
+#             intent = client.parse_intent(command)
+#             print(intent.model_dump(exclude_none=True))
+
+#         except Exception as error:
+#             print(f"Error: {error}")
+
+#         print(
+#             f"Latency: {time.perf_counter() - start:.2f}s"
+#         )
+
+
+# if __name__ == "__main__":
+#     main()
+
+# from Taurus.helper import build_taurus
+
+
+# def main():
+#     taurus = build_taurus()
+
+#     print("Sending Wake-on-LAN packet...")
+
+#     taurus.turn_on_tv()
+
+#     print("Packets sent.")
+
+
+# if __name__ == "__main__":
+#     main()
+# from Taurus.helper import build_taurus
+
+
+# def main():
+#     taurus = build_taurus()
+
+#     print("TV IP:", taurus.tv.ip)
+#     print("TV MAC:", taurus.tv.mac)
+
+#     taurus.turn_volume_up(2)
+
+
+# if __name__ == "__main__":
+#     main()
+
+import time
+from Taurus.helper import build_taurus
 
 
 def main():
-    client = LLMClient()
+    taurus = build_taurus()
 
-    commands = [
-        "How much is my portfolio worth?",
-        "How much cash do I have?",
-        "What's my unrealized return?",
-        "What's my best performing investment?",
-        "Show me my five worst performers",
-        "Where have I made the most money?",
-        "Where have I lost the most money?",
-        "How much NVIDIA do I own?",
-        "How much have I lost on NVIDIA?",
-        "What percentage of my portfolio is in USD?",
-        "Show me my portfolio allocation",
-        "Which investment has the highest return?",
-        "How much am I up or down overall?",
-        "Sell all my NVIDIA shares",
-        "Buy 10 shares of Apple",
-    ]
+    # print("Turning TV off...")
+    # taurus.turn_off_tv()
 
-    for command in commands:
-        start = time.perf_counter()
+    # print("Waiting 10 seconds...")
+    # time.sleep(10)
 
-        print(f"\\nCommand: {command}".replace("\\n", "\n"))
-
-        try:
-            intent = client.parse_intent(command)
-            print(intent.model_dump(exclude_none=True))
-
-        except Exception as error:
-            print(f"Error: {error}")
-
-        print(
-            f"Latency: {time.perf_counter() - start:.2f}s"
-        )
+    print("Attempting to wake TV...")
+    taurus.turn_on_tv()
 
 
 if __name__ == "__main__":

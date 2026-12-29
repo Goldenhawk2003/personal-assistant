@@ -33,7 +33,7 @@ def _search_term(text: str) -> str:
     return '"' + text.strip().replace('\\', '\\\\').replace('"', '\\"') + '"'
 
 
-def inbox_read(mode: str, limit: int, term: str = "") -> str:
+def inbox_read(mode: str, limit: int, term: str = "",*, memory=None) -> str:
     """Run a fixed search. Only the quoted search value can vary."""
     if mode == "subject":
         criteria = ("SUBJECT", _search_term(term))
@@ -90,6 +90,9 @@ def inbox_read(mode: str, limit: int, term: str = "") -> str:
             rows.append(f"  {len(rows) + 1}. {sender} — {subject}")
         if not rows:
             return "Found mail but couldn't load the headers."
+        if memory is not None:
+            memory.rows = tuple(rows)
+            memory.facts["shown"] = len(rows)
         shown = len(rows)
         if shown < len(selected):
             rows.append("Some headers could not be retrieved.")
@@ -127,7 +130,11 @@ class InboxReads:
         self.session = session
         self.extended = extended
 
-        session._read_headers = unread_headers
+        session._read_headers = lambda limit: inbox_read(
+    "unread",
+    limit,
+    memory=session.memory,
+)
 
         names = {"get_unread_emails"}
 
@@ -201,7 +208,15 @@ class InboxReads:
         if mode == "unread":
             return self.session._read_headers(limit)
 
-        return inbox_read(mode, limit, term)
+        if mode == "count":
+            return inbox_read(mode, limit, term)
+
+        return inbox_read(
+            mode,
+            limit,
+            term,
+            memory=self.session.memory,
+    )
 
 
     def _plan(self, action):

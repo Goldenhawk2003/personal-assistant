@@ -4,7 +4,7 @@ import ssl
 import time
 from time import sleep
 import websocket
-from wakeonlan import send_magic_packet
+import wakeonlan
 
 
 
@@ -37,7 +37,6 @@ class SamsungTV:
 
         while True:
             response = json.loads(self.ws.recv())
-            print(response)
 
             if response.get("event") == "ms.channel.connect":
                 data = response.get("data", {})
@@ -80,12 +79,15 @@ class SamsungTV:
         self.send_key("KEY_POWER")
 
     def power_on(self):
-        # Try waking TV directly
-        
-            send_magic_packet(
-            self.mac,
-            ip_address=self.ip,
-            port=9,
-    )
+        if not self.mac:
+            raise ValueError("Samsung TV MAC address is missing.")
+
+        for _ in range(3):
+            wakeonlan.wake(
+                self.mac,
+                host=self.ip,
+                port=9,
+            )
+            time.sleep(0.5)
 
     
