@@ -75,6 +75,10 @@ def inbox_read(mode: str, limit: int, term: str = "",*, memory=None) -> str:
             return f"You have {len(uids)} unread {noun} in your inbox."
         selected = sorted(uids, key=int, reverse=True)[:limit]
         rows = []
+        refs = []
+        validity = (
+    mailbox.response("UIDVALIDITY")[1] or [None]
+)[0]
         for uid in selected:
             status, parts = mailbox.uid("FETCH", uid, _FIELDS)
             if status != "OK":
@@ -87,11 +91,16 @@ def inbox_read(mode: str, limit: int, term: str = "",*, memory=None) -> str:
             message = parser.parsebytes(payload)
             sender = _line(message.get("From"), "(unknown sender)")
             subject = _line(message.get("Subject"), "(no subject)")
+            refs.append((address,validity,uid))
             rows.append(f"  {len(rows) + 1}. {sender} — {subject}")
         if not rows:
             return "Found mail but couldn't load the headers."
         if memory is not None:
             memory.rows = tuple(rows)
+            memory.mail_refs = tuple(refs)
+            memory.selected = None
+            memory.reply_target = None
+            memory.mail_source = None
             memory.facts["shown"] = len(rows)
         shown = len(rows)
         if shown < len(selected):
@@ -143,6 +152,15 @@ class InboxReads:
                 "get_latest_emails",
                 "search_emails",
             })
+        from Taurus.mail_followups import read_listed
+
+        session.register_read(
+            {"listed_email"},
+            lambda action: read_listed(
+                session.memory,
+                action,
+            ),
+        )
 
         session.register_read(
             names,

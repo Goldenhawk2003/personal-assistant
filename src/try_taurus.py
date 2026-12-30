@@ -14,6 +14,7 @@ async def main():
     portfolio=True,
     tv=True,
     firestick=True,
+    portfolio_import=True,
 )
     print("""
     TAURUS ONLINE
@@ -24,7 +25,7 @@ async def main():
     Television: Live
     Fire Stick: Live
     Oven: Dry run
-    Email sending: Dry run
+    Email sending: Live
     Calendar creation: Dry run
     """)
     while True:

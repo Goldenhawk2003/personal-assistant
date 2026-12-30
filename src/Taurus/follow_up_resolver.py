@@ -15,7 +15,7 @@ from Taurus.follow_up_fields import (
     HEAT_REPLY, HEAT_REQUEST, QUESTIONS, STOP_REQUEST,
     event_day, event_range, missing_field, named_edit, parse_field,
 )
-
+from Artificial_Intellegence.mail_ai import generate
 if TYPE_CHECKING:
     from Taurus.llm_parser import LLMClient
 
@@ -117,7 +117,7 @@ class FollowUpResolver:
             if previous is not None:
                 return Turn("cancelled", "Cancelled.")
             return Turn("no_action", "Nothing is pending.")
-        if self._is_confirmed(answer):
+        if self._is_confirmed(answer) or (state.pending_action is not None and state.pending_action.action == "send_email") and answer in { "send","send it", "send it now", "send the email", "send the email now", "yes send it", "yeah send that"}:
             if state.pending_action is None:
                 return Turn("no_action", "There is nothing to confirm.")
             action = state.pending_action.model_copy(deep=True)
@@ -132,6 +132,57 @@ class FollowUpResolver:
 
         if previous is not None:
             name = previous.action
+
+            if name == "send_email" and words.rstrip(".!") in {
+                "make it shorter",
+                "make it more formal",
+                "make it friendlier",
+                "make it more professional",
+                "make it more concise",
+                "make it less formal",
+            }:
+                from Artificial_Intellegence.mail_ai import generate
+                from requests.exceptions import RequestException
+
+                if previous != getattr(self, "_reviewed", None):
+                    return Turn(
+                        "rejected",
+                        "Please start a new draft.",
+                    )
+
+                try:
+                   body = generate(
+                        task=(
+                            "Rewrite the email body. "
+                            "Preserve the original meaning and facts. "
+                            "Return a JSON object containing only the body field. "
+                            f"Instruction: {text}"
+                        ),
+                        source=previous.body,
+                        draft=True,
+                    )
+
+                except (
+                    ValueError,
+                    KeyError,
+                    IndexError,
+                    TypeError,
+                    RequestException,
+                ):
+                    return Turn(
+                        "rejected",
+                        "Rewrite failed. Draft cleared.",
+                    )
+
+                revised = previous.model_copy(
+                    update={"body": body}
+                )
+
+                return self._review_action(
+                    revised,
+                    confirmed=False,
+                )
+
             edit = named_edit(text, name)
             if edit:
                 return self._edit(previous, *edit)
@@ -214,6 +265,21 @@ class FollowUpResolver:
         else:
             intent = self.client.parse_intent(text)
         name = intent.action
+        if name == "reference":
+            from Taurus.references import resolve_structured
+
+            result = resolve_structured(
+                memory,
+                intent,
+            )
+
+            if isinstance(result, Turn):
+                return result
+
+            return self._review_action(
+                result,
+                confirmed=False,
+            )
         if name in {"no_action", "unsupported"}:
                 message = "No action taken." if name == "no_action" else "Unsupported request."
                 return Turn(name, message)

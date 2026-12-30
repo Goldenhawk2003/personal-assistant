@@ -29,6 +29,10 @@ class ConversationMemory:
         self.rows = []
         self.selected = None
 
+        self.mail_refs = ()
+        self.reply_target = None
+
+        self.mail_source = None
     def begin(self):
         if self.clock() >= self.until:
             self.clear()
@@ -65,12 +69,12 @@ class ConversationMemory:
             },
         )
 
-        if (
-            name != "listed_email"
-            and not self.facts.get("shown")
-        ):
+        if name != "listed_email" and not self.facts.get("shown"):
             self.rows = []
             self.selected = None
+            self.mail_refs = ()
+            self.reply_target = None
+            self.mail_source = None
 
         self.history.append({
             **arguments,

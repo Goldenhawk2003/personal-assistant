@@ -48,6 +48,8 @@ class CreateCalendarEventIntent(BaseModel):
     end: datetime | None = None
     description: str | None = None
 
+class ImportPortfolioIntent(BaseModel):
+    action: Literal["import_portfolio"]
 
 class OpenAppIntent(BaseModel):
     action: Literal["open_app"]
@@ -97,6 +99,31 @@ class NoActionIntent(BaseModel):
 class UnsupportedIntent(BaseModel):
     action: Literal["unsupported"]
 
+
+class ReferenceIntent(BaseModel):
+    action: Literal["reference"]
+
+    target: Literal[
+        "position",
+        "email",
+        "auto",
+    ]
+
+    index: int | None = Field(
+        ge=1,
+        strict=True,
+    )
+
+    metric: Literal[
+        "summary",
+        "weight",
+        "pnl",
+        "return_pct",
+        "value",
+        "book_value",
+        "shares",
+    ]
+
 TaurusIntent = Annotated[
     TurnOnTVAction
     | TurnOffTVAction
@@ -123,6 +150,8 @@ TaurusIntent = Annotated[
     | GetUnreadEmailsAction
     | SearchEmailsIntent
     | UnsupportedIntent
-    | NoActionIntent,
+    | NoActionIntent
+    | ImportPortfolioIntent
+    | ReferenceIntent,
     Field(discriminator="action"),
 ]

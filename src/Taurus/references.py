@@ -2,6 +2,7 @@ import re
 
 from Taurus.action import GetPositionAction
 from Taurus.follow_up_resolver import Turn
+from Taurus.intent import ReferenceIntent
 
 
 ORDINALS = [
@@ -21,11 +22,90 @@ MAIL_ACTIONS = {
     "get_unread_emails",
     "get_latest_emails",
     "search_emails",
+    "listed_email",
 }
 
 
+def resolve_structured(memory, ref: ReferenceIntent):
+    last = memory.last if memory else {}
+
+    index = ref.index
+
+    # Email references
+    if last.get("action") in MAIL_ACTIONS:
+
+        if (
+            ref.target == "position"
+            or ref.metric != "summary"
+        ):
+            return Turn(
+                "clarification",
+                "Which investment do you mean?",
+            )
+
+        index = index or memory.selected
+
+        if not index or index > len(memory.rows):
+            return Turn(
+                "clarification",
+                "Which listed email do you mean?",
+            )
+
+        memory.selected = index
+
+        return Turn(
+            "read",
+            memory.rows[index - 1].strip(),
+        )
+
+    if ref.target == "email":
+        return Turn(
+            "clarification",
+            "Please list your emails first.",
+        )
+
+    # Portfolio references
+    tickers = last.get("tickers", [])
+    ticker = last.get("ticker")
+
+    if index is not None:
+
+        if index > len(tickers):
+            return Turn(
+                "clarification",
+                "Which list item do you mean?",
+            )
+
+        ticker = tickers[index - 1]
+
+    elif not ticker and len(tickers) == 1:
+        ticker = tickers[0]
+
+    if not ticker:
+        return Turn(
+            "clarification",
+            "Which investment do you mean?",
+        )
+
+    # Preserve the original list across follow-ups.
+    if tickers:
+        memory.facts["tickers"] = tickers
+
+    if ref.metric != "summary":
+        memory.facts["field"] = ref.metric
+
+    return GetPositionAction(
+        action="get_position",
+        ticker=ticker,
+    )
+
+
 def resolve_reference(memory, words):
-    last = memory.last
+    """
+    Fast path for common references.
+    Other phrasing goes through Qwen.
+    """
+
     words = words.rstrip("?.!")
 
     match = re.fullmatch(
@@ -36,64 +116,38 @@ def resolve_reference(memory, words):
         words,
     )
 
+    index = None
+    target = "position"
+    metric = "summary"
+
     if match:
-        index = ORDINALS.index(match[2])
+        index = ORDINALS.index(match[2]) + 1
 
-        if (
-            last.get("action") in MAIL_ACTIONS
-            and match[1] != "how much do i own of"
-        ):
-            if index < len(memory.rows):
-                return Turn(
-                    "read",
-                    memory.rows[index].strip(),
-                )
+        if match[1] != "how much do i own of":
+            target = "auto"
 
-        else:
-            tickers = last.get("tickers", [])
-
-            if index < len(tickers):
-                memory.facts["tickers"] = tickers
-
-                return GetPositionAction(
-                    action="get_position",
-                    ticker=tickers[index],
-                )
-
-        return Turn(
-            "clarification",
-            "Which list item do you mean? "
-            "Please show the list again.",
-        )
-
-    if re.fullmatch(
+    elif re.fullmatch(
         r"what(?:'s| is) its (?:portfolio )?weight",
         words,
     ):
-        field = "weight"
+        metric = "weight"
 
     elif re.fullmatch(
         r"how much (?:am i (?:up|down)|"
         r"have i (?:lost|made)) on it",
         words,
     ):
-        field = "pnl"
+        metric = "pnl"
 
     else:
         return None
 
-    if not last.get("ticker"):
-        return Turn(
-            "clarification",
-            "Which investment do you mean?",
-        )
-
-    memory.facts["field"] = field
-
-    if last.get("tickers"):
-        memory.facts["tickers"] = last["tickers"]
-
-    return GetPositionAction(
-        action="get_position",
-        ticker=last["ticker"],
+    return resolve_structured(
+        memory,
+        ReferenceIntent(
+            action="reference",
+            target=target,
+            index=index,
+            metric=metric,
+        ),
     )

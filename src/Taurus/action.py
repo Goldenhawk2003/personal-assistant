@@ -117,9 +117,20 @@ class SearchEmailsAction(BaseModel):
     query: str
     limit: int = Field(default=10, ge=1, le=50)
 
+
+class ListedEmailAction(BaseModel):
+    action: Literal["listed_email"]
+    index: int = Field(ge=1, le=10)
+    summarize: bool = False
 # --------------------
 # Portfolio
 # --------------------
+
+class ImportPortfolioAction(BaseModel):
+    action: Literal["import_portfolio"]
+
+class ImportPortfolioIntent(BaseModel):
+    action: Literal["import_portfolio"]
 
 class GetPortfolioValueAction(BaseModel):
     action: Literal["get_portfolio_value"]
@@ -212,6 +223,8 @@ TaurusAction = Annotated[
     | GetTopPerformersAction
     | GetCurrencyExposureAction
     | GetCashBalanceAction
+    | ImportPortfolioAction
+    | ListedEmailAction
     | NoAction,
     Field(discriminator="action"),
 ]

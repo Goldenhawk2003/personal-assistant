@@ -23,6 +23,7 @@ class ActionGuard:
         "stop_oven",
         "send_email",
         "create_calendar_event",
+        "import_portfolio",
     })
 
     ALLOWED_ACTIONS = frozenset({
@@ -39,6 +40,7 @@ class ActionGuard:
         "get_latest_emails",
         "get_unread_emails",
         "search_emails",
+        "listed_email",
     }) | PORTFOLIO_READS
 
     def evaluate(self, action: TaurusAction) -> GuardResult:

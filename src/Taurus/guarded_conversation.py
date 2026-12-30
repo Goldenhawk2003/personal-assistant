@@ -10,6 +10,8 @@ from requests.exceptions import RequestException
 from Taurus.follow_up_resolver import FollowUpResolver, Turn
 from Taurus.conversation_memory import ConversationMemory
 from Taurus.references import resolve_reference
+from Taurus.mail_followups import mail_followup,  ai_followup
+import traceback
 
 def _review_text(action, prompt: str) -> str:
     """Keep the manager's question, adding any missing details for a write."""
@@ -146,6 +148,12 @@ class GuardedConversation(FollowUpResolver):
             name,
             (None, None, None),
         )
+        if name == "import_portfolio" and handler is None:
+            return Turn(
+                "rejected",
+                "Portfolio import is disabled.",
+                name,
+            )
 
         args = self._pending_args if confirmed else ()
         question = None
@@ -192,6 +200,13 @@ class GuardedConversation(FollowUpResolver):
                 name,
             )
 
+        if (name == "import_portfolio" and result.decision != self._decisions.CONFIRM):
+            return Turn(
+                "rejected",
+                "Portfolio import requires confirmation.",
+                name,
+            )
+
         # Confirmation.
         if (
             not confirmed
@@ -222,10 +237,8 @@ class GuardedConversation(FollowUpResolver):
             try:
                 message = handler(candidate, *args)
 
-                self.memory.record(
-                    candidate,
-                    kind,
-                )
+                if kind != "import":
+                    self.memory.record(candidate, kind)
 
                 return Turn(
                     kind,
@@ -234,6 +247,7 @@ class GuardedConversation(FollowUpResolver):
                 )
 
             except Exception as exc:
+                traceback.print_exc()
                 return Turn(
                     "error",
                     f"{name} failed ({type(exc).__name__}).",
@@ -294,10 +308,32 @@ class GuardedConversation(FollowUpResolver):
         self.words = words
 
         try:
-            follow = resolve_reference(
-                self.memory,
-                words,
-            )
+            try:
+                follow = ai_followup(self.memory, text)
+
+            except (
+                ValueError,
+                KeyError,
+                IndexError,
+                TypeError,
+                RequestException,
+            ) as exc:
+                print(f"email generation error: {type(exc).__name__}: {exc}")
+                if isinstance(exc, ValueError) and type(exc) is ValueError:
+                    print(f"Reason: {exc}")
+
+                traceback.print_tb(exc.__traceback__)
+
+                return Turn(
+                    "read",
+                    "Email generation failed. Nothing sent.",
+                )
+
+            if follow is None:
+                follow = mail_followup(self.memory, text)
+
+            if follow is None:
+                follow = resolve_reference(self.memory, words)
 
             if isinstance(follow, Turn):
                 return follow

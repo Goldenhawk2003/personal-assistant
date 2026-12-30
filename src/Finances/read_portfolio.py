@@ -9,6 +9,7 @@ import os
 from dotenv import load_dotenv
 from Finances.fx_provider import FXProvider
 from typing import Literal
+from Finances.reports import latest, parse_report
 load_dotenv()
 
 class PortfolioReader:
@@ -67,111 +68,23 @@ class PortfolioReader:
             f"Saved {len(data)} positions for {report_date}."
         )
 
-    def read_portfolio(self,save: bool = False, file_path: pathlib.Path | None = None) -> pd.DataFrame:
-        if file_path is not None:
-            latest_file = pathlib.Path(file_path)
+    def read_portfolio(self,save: bool = False, file_path: pathlib.Path | None = None,) -> pd.DataFrame:
 
-        if not latest_file.is_file():
-            raise FileNotFoundError(latest_file)
-
-        else:
-            files = list(
-                self.directory.glob("holdings-report-*.csv")
-            )
-
-        if not files:
-            raise FileNotFoundError(
-                f"No holdings reports found in {self.directory}"
-            )
-
-        latest_file = max(
-            files,
-            key=lambda file: dt.date.fromisoformat(
-                file.stem.removeprefix("holdings-report-")
-            ),
+        path = (
+            pathlib.Path(file_path)
+            if file_path is not None
+            else latest(self.directory)
         )
 
-        try:
-            columns = [
-            "Symbol",
-            "Market Price Currency",
-            "Quantity",
-            "Market Price",
-            "Book Value (CAD)",
-            "MIC",
-            ]
+        data = parse_report(
+            path,
+            path.read_bytes(),
+        )
 
-            data = pd.read_csv(
-                latest_file,
-                keep_default_na=False,
-            )
+        if save:
+            self.save_to_db(data)
 
-            data = data.replace(r"^\s*$", np.nan, regex=True)
-
-            print(f"Rows before filtering: {len(data)}")
-
-            # Identify rows with no investment information
-            account_columns = [
-                "Account Name",
-                "Account Type",
-                "Account Classification",
-                "Account Number",
-            ]
-
-            holding_columns = [
-                column for column in data.columns
-                if column not in account_columns
-            ]
-            data = data.dropna(
-                subset=holding_columns,
-                how="all",
-            ).copy()
-
-            print(f"Rows after filtering: {len(data)}")
-
-            if data.empty:
-                raise ValueError(
-                    f"No holdings found in {latest_file.name}"
-                )
-
-            data = data[columns].copy()
-            data = data.rename(
-                columns={
-                    "Symbol": "Ticker",
-                    "MIC": "MIC",
-                    "Quantity": "Shares",
-                    "Market Price": "Quote",
-                    "Market Price Currency": "Currency",
-                    "Book Value (CAD)": "Book Value",
-                }
-            )
-
-            
-            report_date = dt.datetime.strptime(
-                latest_file.stem.replace("holdings-report-", ""),
-                "%Y-%m-%d"
-            ).date()
-            
-            data["Date"] = report_date
-            data = data[
-    [
-        "Ticker",
-        "MIC",
-        "Shares",
-        "Quote",
-        "Currency",
-        "Book Value",
-        "Date",
-    ]
-].copy()
-            if save:
-                self.save_to_db(data)
-            return data
-
-        except Exception as e:
-            raise ValueError(
-                f"An error occurred while reading {latest_file}: {e}"
-            ) from e
+        return data
 
     def _get_positions(self) -> pd.DataFrame:
         query = text("""

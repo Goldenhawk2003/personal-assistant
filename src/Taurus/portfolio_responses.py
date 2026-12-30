@@ -5,70 +5,84 @@ def number(value, suffix=""):
     return f"{value:,.2f}{suffix}"
 
 
-def portfolio_reply(reader, action, *,memory=None,) -> str:
+METRICS = {
+    "value": ("Market value", "MarketValueCAD", " CAD"),
+    "book_value": ("Book value", "BookValueCAD", " CAD"),
+    "return_pct": ("Unrealized return", "ReturnPct", "%"),
+    "weight": ("Portfolio weight", "WeightPct", "%"),
+}
+
+
+def holding_text(ticker, holding, field):
+    if field in METRICS:
+        label, key, suffix = METRICS[field]
+
+        return (
+            f"{ticker} — {label}: "
+            f"{number(holding.get(key), suffix)}"
+        )
+
+    shares = holding["Shares"]
+    units = "unit" if shares == 1 else "units"
+
+    if field == "shares":
+        return (
+            f"You own {shares:,.10g} "
+            f"{units} of {ticker}."
+        )
+
+    pnl = number(holding.get("UnrealizedPnL"), " CAD")
+    pct = number(holding.get("ReturnPct"), "%")
+
+    if field == "pnl":
+        return (
+            f"{ticker} — Unrealized P&L: "
+            f"{pnl} ({pct})."
+        )
+
+    return (
+        f"You own {shares:,.10g} {units} of {ticker}, worth "
+        f"{number(holding['MarketValueCAD'], ' CAD')}.\n"
+        f"Unrealized P&L: {pnl} ({pct}).\n"
+        f"Portfolio weight: "
+        f"{number(holding.get('WeightPct'), '%')}."
+    )
+
+
+def portfolio_reply(reader, action, *, memory=None) -> str:
     name = action.action
+
+    facts = memory.facts if memory is not None else {}
+
+    # --------------------
+    # Individual position
+    # --------------------
 
     if name == "get_position":
         data = reader.get_position(action.ticker)
-        if memory is not None:
-            memory.facts["ticker"] = data["ticker"]
 
-            field = memory.facts.get("field")
-
-            if field and len(data["holdings"]) == 1:
-                holding = data["holdings"][0]
-
-                label = (
-                    f"As of {data['report_date']} · "
-                    f"{data['ticker']}"
-                )
-
-                if (
-                    field == "weight"
-                    and holding.get("WeightPct") is not None
-                ):
-                    return (
-                        f"{label} weighs "
-                        f"{holding['WeightPct']:.2f}% "
-                        "of your portfolio."
-                    )
-
-                if (
-                    field == "pnl"
-                    and holding.get("UnrealizedPnL") is not None
-                ):
-                    pct = holding.get("ReturnPct")
-
-                    suffix = (
-                        ""
-                        if pct is None
-                        else f" ({pct:+.2f}%)"
-                    )
-
-                    return (
-                        f"{label} unrealized P&L is "
-                        f"{holding['UnrealizedPnL']:+,.2f} CAD"
-                        f"{suffix}."
-                    )
-        if not data["found"]:
+        if not data["found"] or not data["holdings"]:
             return (
                 f"I couldn't find {action.ticker} "
                 "in your latest portfolio report."
             )
 
+        ticker = data["ticker"]
+
+        facts["ticker"] = ticker
+
         lines = [
-            (
-                f"You own {holding['Shares']:g} units "
-                f"of {data['ticker']}, worth "
-                f"{number(holding['MarketValueCAD'], ' CAD')}.\n"
-                f"Unrealized P&L: "
-                f"{number(holding['UnrealizedPnL'], ' CAD')} "
-                f"({number(holding['ReturnPct'], '%')}).\n"
-                f"Portfolio weight: "
-                f"{number(holding['WeightPct'], '%')}."
+            holding_text(
+                ticker,
+                holding,
+                facts.get("field"),
             )
             for holding in data["holdings"]
         ]
+
+    # --------------------
+    # Best / worst performers
+    # --------------------
 
     elif name == "get_top_performers":
         data = reader.get_top_performers(
@@ -76,19 +90,12 @@ def portfolio_reply(reader, action, *,memory=None,) -> str:
             direction=action.direction,
             metric=action.metric,
         )
-        if memory is not None:
-            memory.facts["tickers"] = [
-                position["Ticker"]
-                for position in data["performers"][:10]
-            ]
 
-        lines = [
-            (
-                f"{position['Ticker']} — "
-                f"{number(position['ReturnPct'], '%')} | "
-                f"{number(position['UnrealizedPnL'], ' CAD')}"
-            )
-            for position in data["performers"]
+        rows = data["performers"]
+
+        facts["tickers"] = [
+            row["Ticker"]
+            for row in rows
         ]
 
         metric = (
@@ -97,37 +104,58 @@ def portfolio_reply(reader, action, *,memory=None,) -> str:
             else "dollar profit or loss"
         )
 
-        lines.insert(
-            0,
-            f"{action.direction.title()} performers by {metric}:",
-        )
+        lines = [
+            f"{action.direction.title()} "
+            f"performers by {metric}:"
+        ]
 
-        if not data["performers"]:
+        for index, row in enumerate(rows, 1):
+            lines.append(
+                f"{index}. {row['Ticker']} — "
+                f"{number(row['ReturnPct'], '%')} | "
+                f"{number(row['UnrealizedPnL'], ' CAD')}"
+            )
+
+        if not rows:
             lines.append("No eligible holdings.")
 
-    elif name == "get_portfolio_allocation":
-        data = reader.get_portfolio_allocation()
+    # --------------------
+    # Allocation and exposure
+    # --------------------
+
+    elif name in {
+        "get_portfolio_allocation",
+        "get_currency_exposure",
+    }:
+        if name == "get_portfolio_allocation":
+            data = reader.get_portfolio_allocation()
+
+            rows = data["allocation"]
+            key = "Ticker"
+
+            facts["tickers"] = [
+                row[key]
+                for row in rows
+            ]
+
+        else:
+            data = reader.get_currency_exposure()
+
+            rows = data["exposure"]
+            key = "Currency"
 
         lines = [
             (
-                f"{position['Ticker']} — "
-                f"{position['WeightPct']:.2f}% | "
-                f"{position['MarketValueCAD']:,.2f} CAD"
+                f"{row[key]} — "
+                f"{number(row['WeightPct'], '%')} | "
+                f"{number(row['MarketValueCAD'], ' CAD')}"
             )
-            for position in data["allocation"]
+            for row in rows
         ]
 
-    elif name == "get_currency_exposure":
-        data = reader.get_currency_exposure()
-
-        lines = [
-            (
-                f"{position['Currency']} — "
-                f"{position['WeightPct']:.2f}% | "
-                f"{position['MarketValueCAD']:,.2f} CAD"
-            )
-            for position in data["exposure"]
-        ]
+    # --------------------
+    # Portfolio summary
+    # --------------------
 
     elif name in {
         "get_portfolio_value",
@@ -136,25 +164,40 @@ def portfolio_reply(reader, action, *,memory=None,) -> str:
     }:
         data = reader.get_portfolio_value()
 
-        cash = number(data["cash_cad"], " CAD")
-        pnl = number(data["unrealized_pnl_cad"], " CAD")
-        pct = number(data["unrealized_return_pct"], "%")
+        if name == "get_portfolio_returns":
+            pnl = number(
+                data["unrealized_pnl_cad"],
+                " CAD",
+            )
 
-        responses = {
-            "get_cash_balance": (
-                f"Your cash balance is {cash}."
-            ),
-            "get_portfolio_returns": (
+            pct = number(
+                data["unrealized_return_pct"],
+                "%",
+            )
+
+            lines = [
                 f"Your unrealized P&L is {pnl} ({pct})."
-            ),
-            "get_portfolio_value": (
-                f"Your portfolio is worth "
-                f"{data['market_value_cad']:,.2f} CAD, "
-                f"including {cash} in cash."
-            ),
-        }
+            ]
 
-        lines = [responses[name]]
+        elif name == "get_cash_balance":
+            cash = number(data["cash_cad"], " CAD")
+
+            lines = [
+                f"Your cash balance is {cash}."
+            ]
+
+        else:
+            value = number(
+                data["market_value_cad"],
+                " CAD",
+            )
+
+            cash = number(data["cash_cad"], " CAD")
+
+            lines = [
+                f"Your portfolio is worth {value}, "
+                f"including {cash} in cash."
+            ]
 
     else:
         raise ValueError(
