@@ -10,11 +10,13 @@ class ConversationState:
     pending_action: TaurusAction | None = None
     pending_intent: TaurusIntent | None = None
     created_at: datetime | None = None
+    review_required: bool = False
 
     def clear(self) -> None:
         self.pending_action = None
         self.pending_intent = None
         self.created_at = None
+        self.review_required = False
 
     def set_pending_action(self, action: TaurusAction) -> None:
         self.clear()

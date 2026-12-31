@@ -8,7 +8,8 @@ import re
 from typing import TYPE_CHECKING
 
 from pydantic import ValidationError
-
+import os
+from Taurus.action import SendEmailAction
 from Taurus.action import GetCalendarEventsAction, MediaControlAction
 from Taurus.conversation import ConversationState
 from Taurus.follow_up_fields import (
@@ -16,6 +17,7 @@ from Taurus.follow_up_fields import (
     event_day, event_range, missing_field, named_edit, parse_field,
 )
 from Artificial_Intellegence.mail_ai import generate
+from difflib import get_close_matches
 if TYPE_CHECKING:
     from Taurus.llm_parser import LLMClient
 
@@ -117,12 +119,49 @@ class FollowUpResolver:
             if previous is not None:
                 return Turn("cancelled", "Cancelled.")
             return Turn("no_action", "Nothing is pending.")
-        if self._is_confirmed(answer) or (state.pending_action is not None and state.pending_action.action == "send_email") and answer in { "send","send it", "send it now", "send the email", "send the email now", "yes send it", "yeah send that"}:
+        send = answer in {
+            "send",
+            "send it",
+            "send it now",
+            "send the email",
+            "send the email now",
+            "yes send it",
+            "yeah send that",
+        }
+
+        if send and not isinstance(
+            state.pending_action,
+            SendEmailAction,
+        ):
+            return Turn(
+                "no_action",
+                "No complete email is ready to send.",
+            )
+
+        if send or self._is_confirmed(answer):
+
+            if state.review_required:
+                return Turn(
+                    "clarification",
+                    "Please say 'read it back' before confirming.",
+                )
+
             if state.pending_action is None:
-                return Turn("no_action", "There is nothing to confirm.")
-            action = state.pending_action.model_copy(deep=True)
+                return Turn(
+                    "no_action",
+                    "There is nothing to confirm.",
+                )
+
+            action = state.pending_action.model_copy(
+                deep=True
+            )
+
             state.clear()
-            return self._review_action(action, confirmed=True)
+
+            return self._review_action(
+                action,
+                confirmed=True,
+            )
 
         # Consume the old state before processing an edit or topic switch.
         # The only way back to confirmation is through _resolve().
@@ -132,6 +171,86 @@ class FollowUpResolver:
 
         if previous is not None:
             name = previous.action
+            if (
+                name == "send_email"
+                and (
+                    isinstance(previous, SendEmailAction)
+                    or not previous.recipient_email
+                )
+                and re.fullmatch(
+                    r"(?:actually,? )?"
+                    r"(?:(?:send|sned) (?:it|this|the email) to |"
+                    r"change (?:the )?recipient to |to )?"
+                    r"(?:me|myself|my (?:own |personal )?"
+                    r"(?:e-?mail|mail)(?: address)?)"
+                    r"(?:,? (?:actually|insteads?))?",
+                    answer,
+                )
+            ):
+                if (
+                    isinstance(previous, SendEmailAction)
+                    and previous != getattr(self, "_reviewed", None)
+                ):
+                    return Turn(
+                        "rejected",
+                        "Draft changed. Please start again.",
+                    )
+
+                address = os.getenv(
+                    "TAURUS_PERSONAL_EMAIL",
+                    "",
+                ).strip()
+
+                return self._edit(
+                    previous,
+                    "recipient_email",
+                    address,
+                )
+            if (isinstance(previous, SendEmailAction) and hasattr(self, "_reviewed")):
+                if previous != self._reviewed:
+                    return Turn(
+                        "rejected",
+                        "Draft changed. Please start again.",
+                    )
+
+                # Read back the current draft.
+                if answer in {
+                    "read it back",
+                    "read it back to me",
+                    "show the draft",
+                    "show me the draft",
+                    "read the email back to me",
+                }:
+                    return self._review_action(
+                        previous,
+                        confirmed=False,
+                    )
+
+                # Change the recipient.
+                recipient = re.fullmatch(
+                    r"(?:actually,?\s+)?"
+                    r"(?:send (?:it|this|the email) to|"
+                    r"change (?:the )?recipient to)"
+                    r"\s+(.+?)(?:\s+instead)?[.!]?",
+                    text,
+                    re.I,
+                )
+
+                if recipient:
+                    address = resolve_recipient_alias(recipient[1])
+
+                    if address.casefold() in {
+                        "",
+                        "someone else",
+                        "another address",
+                    }:
+                        address = ""
+
+                    return self._edit(
+                        previous,
+                        "recipient_email",
+                        address,
+                    )
 
             if name == "send_email" and words.rstrip(".!") in {
                 "make it shorter",
@@ -153,25 +272,45 @@ class FollowUpResolver:
                 try:
                    body = generate(
                         task=(
-                            "Rewrite the email body. "
-                            "Preserve the original meaning and facts. "
-                            "Return a JSON object containing only the body field. "
-                            f"Instruction: {text}"
+                                "You are editing an existing outgoing email. "
+                                "The supplied text was written by the user. "
+                                "Rewrite it according to the user's instruction. "
+                                "Preserve the original meaning, intent and perspective. "
+                                "Keep questions as questions and requests as requests. "
+                                "Expand informal abbreviations where the meaning is clear. "
+                                "Never invent people, restaurants, locations, events, "
+                                "offers, dates or commitments. "
+                                "Do not respond to the supplied email. "
+                                "Do not introduce new information. "
+                                "If a phrase is ambiguous, preserve its wording. "
+                                "Return a JSON object containing only the body field. "
+                                f"Editing instruction: {text}"
                         ),
                         source=previous.body,
                         draft=True,
                     )
 
                 except (
-                    ValueError,
-                    KeyError,
-                    IndexError,
-                    TypeError,
-                    RequestException,
-                ):
+                ValueError,
+                KeyError,
+                IndexError,
+                TypeError,
+                RequestException,
+            ) as exc:
+
+                    print(f"Rewrite error: {type(exc).__name__}")
+
+                    if type(exc) is ValueError:
+                        print(f"Reason: {exc}")
+
+                    state.set_pending_action(previous)
+                    state.review_required = True
+
                     return Turn(
-                        "rejected",
-                        "Rewrite failed. Draft cleared.",
+                        "clarification",
+                        "I couldn't rewrite the email. "
+                        "I've preserved your original draft. "
+                        "Say 'read it back' to review it.",
                     )
 
                 revised = previous.model_copy(
@@ -182,7 +321,26 @@ class FollowUpResolver:
                     revised,
                     confirmed=False,
                 )
+            if name == "send_email":
+                correction = re.fullmatch(
+                    r"(?:actually,?\s+)?"
+                    r"(?:change|set)\s+"
+                    r"(?:the\s+)?"
+                    r"([a-z]+)\s+to\s+(.+)",
+                    text,
+                    re.I,
+                )
 
+                if correction:
+                    field_name = correction[1].casefold()
+                    value = correction[2].strip()
+
+                    fields = {
+                        "subject": "subject",
+                        "recipient": "recipient_email",
+                        "body": "body",
+                        "message": "body",
+                    }
             edit = named_edit(text, name)
             if edit:
                 return self._edit(previous, *edit)
@@ -327,6 +485,8 @@ class FollowUpResolver:
     def _edit(self, previous, field: str, text: str) -> Turn:
         data = previous.model_dump()
         name = previous.action
+        if name == "send_email" and field == "recipient_email":
+            text = resolve_recipient_alias(text)
         try:
             if isinstance(data.get("start"), str):
                 data["start"] = datetime.fromisoformat(data["start"])
@@ -392,3 +552,33 @@ class FollowUpResolver:
             self.state.set_pending_action(action)
             return Turn("confirm", f"Please review: {_summary(action)}\nConfirm or cancel?", name)
         return Turn("preview", "DRY RUN: " + action.model_dump_json(exclude_none=True), name)
+
+
+def resolve_recipient_alias(value: str) -> str:
+    normalized = " ".join(
+        value.casefold().strip().rstrip(".!").split()
+    )
+
+    normalized = re.sub(
+        r"^(?:actually,?\s+)?(?:send it to|send this to|to)\s+",
+        "",
+        normalized,
+    )
+
+    normalized = re.sub(
+        r"\s+instead$",
+        "",
+        normalized,
+    )
+
+    if re.fullmatch(
+        r"(?:me|myself|my (?:own |personal )?"
+        r"(?:email|e-mail|mail)(?: address)?)",
+        normalized,
+    ):
+        return os.getenv(
+            "TAURUS_PERSONAL_EMAIL",
+            "",
+        ).strip()
+
+    return value.strip()
